@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.cbf</groupId>
+    <artifactId>actionTools</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <name>actionTools</name>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <junit.version>5.10.2</junit.version>
+        <java.version>21</java.version>
+        <javafx.version>21</javafx.version>
+        <jna.version>5.14.0</jna.version>
+        <jlink.output>${project.build.directory}/image</jlink.output>
+        <jpackage.output>${project.build.directory}/installer</jpackage.output>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-base</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+        <!-- JNA 核心 -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <!-- JNA 平台相关 API（User32、Kernel32...） -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-platform</artifactId>
+            <version>${jna.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-fxml</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-graphics</artifactId>
+            <version>${javafx.version}</version>
+            <classifier>win</classifier>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <!-- ① 给自动模块起名字，让 jlink 能识别 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.3.0</version>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Automatic-Module-Name>com.sun.jna.platform</Automatic-Module-Name>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
+            <!-- ② JavaFX jlink 插件：允许自动模块 -->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>com.cbf.actiontools.HelloApplication</mainClass>
+                    <options>
+                        <option>--add-modules</option>
+                        <option>ALL-MODULE-PATH</option>
+                        <option>--add-reads=com.cbf.actiontools=ALL-UNNAMED</option>
+                    </options>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                    <!-- 编译时外挂自动模块 -->
+                    <compilerArgs>
+                        <arg>--module-path</arg>
+                        <arg>${project.build.directory}/explicit-modules${path.separator}${project.build.directory}/automatic-modules</arg>
+                        <!-- 允许反射访问未命名模块 -->
+                        <arg>--add-reads</arg>
+                        <arg>com.cbf.actiontools=ALL-UNNAMED</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+            <!-- jlink：只打显式模块 -->
+            <plugin>
+                <groupId>org.moditect</groupId>
+                <artifactId>moditect-maven-plugin</artifactId>
+                <version>1.3.0.Final</version>
+                <executions>
+                    <execution>
+                        <id>create-runtime-image</id>
+                        <phase>package</phase>
+                        <goals><goal>create-runtime-image</goal></goals>
+                        <configuration>
+                            <!-- 1. 模块路径 = 只有显式模块 -->
+                            <modulePath>
+                                <!-- 显式模块 -->
+                                <path>${project.build.directory}/classes</path>
+                                <path>${project.build.directory}/explicit-modules</path>
+                                <!-- ❌ 不要把 automatic-modules 放进来 -->
+                            </modulePath>
+
+                            <!-- 2. 只列显式模块 -->
+                            <modules>
+                                <module>com.cbf.actiontools</module>
+                                <module>javafx.controls</module>
+                                <module>javafx.fxml</module>
+                                <module>java.desktop</module>
+                                <module>java.net.http</module>
+                                <module>java.logging</module>
+                            </modules>
+
+                            <!-- 3. 启动器 -->
+                            <launcher>
+                                <name>ActionTools</name>
+                                <module>com.cbf.actiontools/com.cbf.actiontools.HelloApplication</module>
+                            </launcher>
+                            <outputDirectory>${jlink.output}</outputDirectory>
+                            <stripDebug>true</stripDebug>
+                            <jarInclusionPolicy>APP_WITH_DEPENDENCIES</jarInclusionPolicy>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- jpackage：运行时镜像 + JNA + EXE -->
+            <plugin>
+                <groupId>org.panteleyev</groupId>
+                <artifactId>jpackage-maven-plugin</artifactId>
+                <version>1.6.0</version>
+                <configuration>
+
+                    <!-- 2. 基本信息 -->
+                    <name>ActionTools</name>
+                    <appVersion>1.0.3</appVersion>
+                    <vendor>CBF</vendor>
+                    <destination>${jpackage.output}</destination>
+                    <runtimeImage>${jlink.output}</runtimeImage>
+                    <!-- 3. 输入目录：把你准备好的 jar 和依赖放这里 -->
+                    <!-- 把 JNA 外挂进 app -->
+                    <input>${project.build.directory}</input>
+                    <javaOptions>
+                        <option>--add-modules</option>
+                        <option>ALL-MODULE-PATH</option>
+                        <option>--add-reads=com.cbf.actiontools=ALL-UNNAMED</option>
+                    </javaOptions>
+
+                    <!-- ⚠️ TODO：改成你的实际主类 -->
+                    <mainJar>actionTools-1.0-SNAPSHOT.jar</mainJar>
+                    <mainClass>com.cbf.actiontools.HelloApplication</mainClass>
+                    <type>EXE</type>
+                    <winDirChooser>true</winDirChooser>
+                    <winMenu>true</winMenu>
+                    <winShortcut>true</winShortcut>
+
+                </configuration>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>jpackage</goal></goals>
+
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <phase>generate-resources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <!-- 手动拷带实现的 win 版本 -->
+                                <copy file="${settings.localRepository}/org/openjfx/javafx-base/21/javafx-base-21-win.jar"
+                                      todir="${project.build.directory}/explicit-modules"/>
+                                <copy file="${settings.localRepository}/org/openjfx/javafx-controls/21/javafx-controls-21-win.jar"
+                                      todir="${project.build.directory}/explicit-modules"/>
+                                <copy file="${settings.localRepository}/org/openjfx/javafx-fxml/21/javafx-fxml-21-win.jar"
+                                      todir="${project.build.directory}/explicit-modules"/>
+                                <copy file="${settings.localRepository}/org/openjfx/javafx-graphics/21/javafx-graphics-21-win.jar"
+                                      todir="${project.build.directory}/explicit-modules"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-javafx</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <includeGroupIds>org.openjfx</includeGroupIds>
+                            <outputDirectory>${project.build.directory}/explicit-modules</outputDirectory>
+                        </configuration>
+                    </execution>
+                    <!-- 拷贝 JNA 到 automatic-modules（外挂用） -->
+                    <execution>
+                        <id>copy-jna</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <includeArtifactIds>jna,jna-platform</includeArtifactIds>
+                            <outputDirectory>${project.build.directory}/automatic-modules</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+        </plugins>
+    </build>
+</project>
